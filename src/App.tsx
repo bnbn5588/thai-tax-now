@@ -4,8 +4,11 @@ import {
   calculate, emptyInput, planSuggestions, toLowerBracket,
   type DeductionKey, type Income, type TaxInput,
 } from './tax/calc';
+import { annualSalary, applySimple, emptySimple, socialSecurityFromMonthly, type SimpleInput } from './tax/simple';
 
 const STORAGE_KEY = 'thai-tax-2569:v1';
+const UI_KEY = 'thai-tax-2569:ui:v1';
+type Mode = 'simple' | 'detailed';
 const fmt = (n: number) => Math.round(n).toLocaleString('th-TH');
 const pct = (n: number) => `${(n * 100).toLocaleString('th-TH', { maximumFractionDigits: 2 })}%`;
 
@@ -122,12 +125,30 @@ function load(): TaxInput {
   return emptyInput();
 }
 
+function loadUi(): { mode: Mode; simple: SimpleInput } {
+  try {
+    const raw = localStorage.getItem(UI_KEY);
+    if (raw) {
+      const saved = JSON.parse(raw);
+      return { mode: saved.mode === 'detailed' ? 'detailed' : 'simple', simple: { ...emptySimple(), ...saved.simple } };
+    }
+  } catch { /* ignore */ }
+  return { mode: 'simple', simple: emptySimple() };
+}
+
 export default function App() {
   const [input, setInput] = useState<TaxInput>(load);
+  const [ui, setUi] = useState(loadUi);
+  const { mode, simple } = ui;
+  const isSimple = mode === 'simple';
   useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(input)); } catch { /* ignore */ } }, [input]);
+  useEffect(() => { try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch { /* ignore */ } }, [ui]);
+  const setSimple = (patch: Partial<SimpleInput>) => setUi((u) => ({ ...u, simple: { ...u.simple, ...patch } }));
+  const setMode = (m: Mode) => setUi((u) => ({ ...u, mode: m }));
 
-  const result = useMemo(() => calculate(input), [input]);
-  const plan = useMemo(() => planSuggestions(input), [input]);
+  const effective = useMemo(() => (isSimple ? applySimple(input, simple) : input), [isSimple, input, simple]);
+  const result = useMemo(() => calculate(effective), [effective]);
+  const plan = useMemo(() => planSuggestions(effective), [effective]);
   const lower = toLowerBracket(result);
 
   const setIncome = (k: keyof Income, v: number) => setInput((s) => ({ ...s, income: { ...s.income, [k]: v } }));
@@ -144,10 +165,43 @@ export default function App() {
         <p className="muted">
           สำหรับยื่นแบบ ภ.ง.ด.90/91 ช่วง ม.ค.–มี.ค. 2570 · คำนวณในเบราว์เซอร์ของคุณเท่านั้น ไม่มีการส่งข้อมูลออกไป
         </p>
+        <div className="tabs" role="tablist" aria-label="โหมดการกรอก">
+          <button role="tab" aria-selected={isSimple} className={isSimple ? 'on' : ''} onClick={() => setMode('simple')}>แบบง่าย (มนุษย์เงินเดือน)</button>
+          <button role="tab" aria-selected={!isSimple} className={!isSimple ? 'on' : ''} onClick={() => setMode('detailed')}>แบบละเอียด (หลายแหล่งรายได้)</button>
+        </div>
       </header>
 
       <main className="layout">
         <div className="forms">
+          {isSimple ? (
+          <section className="card">
+            <h2>เงินเดือนของคุณ</h2>
+            <div className="field">
+              <label htmlFor="s-monthly">เงินเดือนต่อเดือน<small>ก่อนหักภาษีและประกันสังคม</small></label>
+              <NumberInput id="s-monthly" value={simple.monthly} onChange={(v) => setSimple({ monthly: v })} />
+            </div>
+            <div className="field">
+              <label htmlFor="s-bonus">โบนัสทั้งปีกี่เดือน<small>ไม่มีใส่ 0 · ใส่ทศนิยมได้ เช่น 1.5</small></label>
+              <input id="s-bonus" type="number" min={0} step={0.5} value={simple.bonusMonths || ''} placeholder="0"
+                onChange={(e) => setSimple({ bonusMonths: Math.max(0, Number(e.target.value) || 0) })} />
+            </div>
+            <div className="field">
+              <label htmlFor="s-pvd">หักเข้ากองทุนสำรองเลี้ยงชีพ (PVD) กี่ %<small>ไม่มีใส่ 0 · ดูได้จากสลิปเงินเดือน</small></label>
+              <input id="s-pvd" type="number" min={0} max={15} step={1} value={simple.pvdPercent || ''} placeholder="0"
+                onChange={(e) => setSimple({ pvdPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} />
+            </div>
+            <label className="check">
+              <input type="checkbox" checked={simple.autoSocialSecurity} onChange={(e) => setSimple({ autoSocialSecurity: e.target.checked })} />
+              จ่ายประกันสังคม (หักอัตโนมัติ {fmt(socialSecurityFromMonthly(simple.monthly))} บาท/ปี)
+            </label>
+            {simple.monthly > 0 && (
+              <p className="muted small">
+                รายได้ทั้งปีประมาณ <b>{fmt(annualSalary(simple))} บาท</b>
+                {simple.pvdPercent > 0 && <> · PVD ทั้งปี {fmt(effective.deductions.pvd)} บาท</>}
+              </p>
+            )}
+          </section>
+          ) : (
           <section className="card">
             <h2>รายได้ทั้งปี 2569</h2>
             {INCOME_FIELDS.map((f) => (
@@ -165,19 +219,22 @@ export default function App() {
               อายุ 65 ปีขึ้นไป หรือเป็นผู้พิการ (ยกเว้นเงินได้ 190,000)
             </label>
           </section>
+          )}
 
           <section className="card">
-            <h2>ค่าลดหย่อน</h2>
-            <p className="muted small">ค่าลดหย่อนส่วนตัว 60,000 ได้อัตโนมัติ</p>
+            <h2>{isSimple ? 'มีค่าลดหย่อนอื่นไหม?' : 'ค่าลดหย่อน'}</h2>
+            <p className="muted small">
+              ค่าลดหย่อนส่วนตัว 60,000 ได้อัตโนมัติ{isSimple && ' · ไม่มีหรือยังไม่รู้ ข้ามไปได้เลย ดูคำแนะนำด้านขวาว่าควรซื้ออะไรเพิ่ม'}
+            </p>
             <label className="check">
               <input type="checkbox" checked={input.deductions.spouse}
                 onChange={(e) => setInput((s) => ({ ...s, deductions: { ...s.deductions, spouse: e.target.checked } }))} />
               มีคู่สมรสที่ไม่มีเงินได้ (60,000)
             </label>
             {SECTIONS.map((sec) => (
-              <details key={sec.title} open={sec.title === 'กองทุนและการออมเพื่อเกษียณ' || sec.title === 'ประกันและประกันสังคม'}>
+              <details key={sec.title} open={!isSimple && (sec.title === 'กองทุนและการออมเพื่อเกษียณ' || sec.title === 'ประกันและประกันสังคม')}>
                 <summary>{sec.title}</summary>
-                {sec.fields.map((f) => {
+                {sec.fields.filter((f) => !(isSimple && (f.key === 'socialSecurity' || f.key === 'pvd'))).map((f) => {
                   const allowed = result.allowed[f.key] ?? 0;
                   const entered = input.deductions[f.key];
                   const capped = !('count' in f) && entered > 0 && allowed < entered * (f.key === 'donationEducation' ? 2 : 1) - 0.5;
@@ -199,7 +256,7 @@ export default function App() {
               </details>
             ))}
             <p className="muted small">กลุ่มเกษียณ (PVD, กบข., กองทุนครู, กอช., RMF, ประกันบำนาญ) ใช้ไปแล้ว {fmt(result.retirementGroupUsed)} / 500,000</p>
-            <button className="link" onClick={() => { if (confirm('ล้างข้อมูลทั้งหมด?')) setInput(emptyInput()); }}>ล้างข้อมูลทั้งหมด</button>
+            <button className="link" onClick={() => { if (confirm('ล้างข้อมูลทั้งหมด?')) { setInput(emptyInput()); setSimple(emptySimple()); } }}>ล้างข้อมูลทั้งหมด</button>
           </section>
         </div>
 
@@ -209,6 +266,7 @@ export default function App() {
             <div className="big">
               <span className="muted">ภาษีที่ต้องเสียทั้งปี</span>
               <strong>{fmt(result.tax)} บาท</strong>
+              {result.tax > 0 && <span className="muted">เฉลี่ยเดือนละ {fmt(result.tax / 12)} บาท</span>}
             </div>
             {result.withheld > 0 && (
               <div className={`balance ${result.balance > 0 ? 'pay' : 'refund'}`}>

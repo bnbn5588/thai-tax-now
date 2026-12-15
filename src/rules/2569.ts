@@ -56,6 +56,8 @@ export const RULES_2569 = {
 
   insurance: {
     socialSecurity: 10_500, // 875 × 12
+    socialSecurityWageCeiling: 17_500, // ฐานค่าจ้างสูงสุดต่อเดือน ม.33 ปี 2569
+    socialSecurityRate: 0.05,
     lifeAndHealthCombined: 100_000,
     life: 100_000,
     health: 25_000,
