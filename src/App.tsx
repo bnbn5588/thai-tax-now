@@ -4,6 +4,8 @@ import {
   calculate, emptyInput, planSuggestions, toLowerBracket,
   type DeductionKey, type Income, type TaxInput,
 } from './tax/calc';
+import { LABELS } from './labels';
+import { buildCsv, buildSummaryText } from './tax/export';
 import { annualSalary, applySimple, emptySimple, socialSecurityFromMonthly, type SimpleInput } from './tax/simple';
 
 const STORAGE_KEY = 'thai-tax-2569:v1';
@@ -12,18 +14,6 @@ type Mode = 'simple' | 'detailed';
 const fmt = (n: number) => Math.round(n).toLocaleString('th-TH');
 const pct = (n: number) => `${(n * 100).toLocaleString('th-TH', { maximumFractionDigits: 2 })}%`;
 
-const LABELS: Record<DeductionKey | 'personal' | 'spouse', string> = {
-  personal: 'ส่วนตัว', spouse: 'คู่สมรส (ไม่มีเงินได้)', children: 'บุตร', childrenSecondPlus2561: 'บุตรคนที่ 2+ (เกิดตั้งแต่ 2561)',
-  parents: 'อุปการะบิดามารดา', disabled: 'อุปการะผู้พิการ', pregnancy: 'ฝากครรภ์และคลอดบุตร',
-  socialSecurity: 'ประกันสังคม', lifeInsurance: 'ประกันชีวิต', healthInsurance: 'ประกันสุขภาพตนเอง',
-  spouseLifeInsurance: 'ประกันชีวิตคู่สมรส', parentsHealthInsurance: 'ประกันสุขภาพบิดามารดา',
-  pensionInsurance: 'ประกันชีวิตแบบบำนาญ', pvd: 'กองทุนสำรองเลี้ยงชีพ (PVD)', gpf: 'กบข.',
-  teacherFund: 'กองทุนสงเคราะห์ครูโรงเรียนเอกชน', nsf: 'กอช.', rmf: 'RMF', thaiEsg: 'ThaiESG / ThaiESGX (เงินใหม่)',
-  esgxFromLtf: 'ThaiESGX ส่วนที่ย้ายจาก LTF', homeLoanInterest: 'ดอกเบี้ยเงินกู้ซื้อบ้าน',
-  socialEnterprise: 'ลงทุนวิสาหกิจเพื่อสังคม', politicalDonation: 'บริจาคพรรคการเมือง', art: 'ซื้องานศิลปะ',
-  solar: 'ติดตั้งโซลาร์เซลล์', floodHouseRepair: 'ซ่อมบ้านจากน้ำท่วม', floodCarRepair: 'ซ่อมรถจากน้ำท่วม',
-  donationEducation: 'บริจาคการศึกษา/กีฬา/รพ.รัฐ (2 เท่า)', donationGeneral: 'บริจาคทั่วไป',
-};
 
 type MoneyField = { key: DeductionKey; hint: string };
 type CountField = { key: DeductionKey; hint: string; count: true; max?: number };
@@ -156,6 +146,32 @@ export default function App() {
   const applySuggestion = (k: DeductionKey, room: number) => setDed(k, input.deductions[k] + room);
 
   const hasIncome = result.grossIncome > 0;
+  const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
+  const summaryText = () => buildSummaryText(effective, result, plan,
+    isSimple && simple.monthly > 0 ? `(เป็นพนักงานประจำ เงินเดือน ${fmt(simple.monthly)} บาท/เดือน โบนัส ${simple.bonusMonths} เดือน)` : undefined);
+  const copySummary = async () => {
+    const text = summaryText();
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied('ok');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      setCopied(ok ? 'ok' : 'fail');
+    }
+    setTimeout(() => setCopied(null), 2500);
+  };
+  const downloadCsv = () => {
+    const blob = new Blob([buildCsv(effective, result, plan)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'thai-tax-2569.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   const allowedRows = (Object.entries(result.allowed) as [keyof typeof LABELS, number][]).filter(([, v]) => v > 0);
 
   return (
@@ -325,6 +341,23 @@ export default function App() {
                   </p>
                 </>
               )}
+            </section>
+          )}
+
+          {hasIncome && (
+            <section className="card">
+              <h2>ส่งออกผลลัพธ์</h2>
+              <p className="muted small">คัดลอกสรุปไปวางในแชท AI (เช่น Claude) เพื่อขอคำแนะนำต่อ หรือดาวน์โหลดเป็น CSV เปิดใน Excel/Google Sheets</p>
+              <div className="actions">
+                <button className="btn primary" onClick={copySummary}>
+                  {copied === 'ok' ? '✓ คัดลอกแล้ว' : copied === 'fail' ? 'คัดลอกไม่สำเร็จ' : '📋 คัดลอกสรุปไปถาม AI'}
+                </button>
+                <button className="btn" onClick={downloadCsv}>⬇ ดาวน์โหลด CSV</button>
+              </div>
+              <details className="preview">
+                <summary>ดูข้อความที่จะคัดลอก</summary>
+                <pre>{summaryText()}</pre>
+              </details>
             </section>
           )}
 

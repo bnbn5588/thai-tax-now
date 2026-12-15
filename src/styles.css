@@ -61,3 +61,9 @@ footer { margin-top: 32px; }
 .tabs { display: inline-flex; gap: 4px; padding: 4px; margin-top: 12px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; flex-wrap: wrap; }
 .tabs button { font: inherit; font-size: 0.9rem; padding: 6px 14px; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
 .tabs button.on { background: var(--accent); color: #fff; font-weight: 600; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { font: inherit; font-size: 0.9rem; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.preview { margin-top: 10px; border-top: 0; }
+.preview summary { font-weight: 400; font-size: 0.85rem; color: var(--muted); }
+.preview pre { white-space: pre-wrap; word-break: break-word; font-size: 0.78rem; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; max-height: 320px; overflow: auto; }
