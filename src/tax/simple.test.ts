@@ -26,4 +26,20 @@ describe('simple mode', () => {
     expect(out.deductions.rmf).toBe(50_000);
     expect(out.income.freelance).toBe(0);
   });
+
+  it('เงินเดือน + ฟรีแลนซ์: ค่าใช้จ่าย 40(1)+40(2) รวมไม่เกิน 100,000', () => {
+    const r = calculate(applySimple(emptyInput(), { ...emptySimple(), monthly: 30_000, freelanceYearly: 200_000 }));
+    // 360,000 + 200,000 − ค่าใช้จ่าย 100,000 − ส่วนตัว 60,000 − ประกันสังคม 10,500 (ฐาน 17,500)
+    expect(r.grossIncome).toBe(560_000);
+    expect(r.expenses).toBe(100_000);
+    expect(r.netIncome).toBe(560_000 - 100_000 - 60_000 - 10_500);
+    expect(r.minimumTax).toBe(0); // 200,000 × 0.5% = 1,000 ≤ 5,000 ยกเว้น
+  });
+
+  it('ฟรีแลนซ์อย่างเดียว ไม่มีเงินเดือน ไม่คิดประกันสังคม', () => {
+    const out = applySimple(emptyInput(), { ...emptySimple(), freelanceYearly: 300_000 });
+    expect(out.income.salary).toBe(0);
+    expect(out.deductions.socialSecurity).toBe(0);
+    expect(calculate(out).netIncome).toBe(300_000 - 100_000 - 60_000);
+  });
 });

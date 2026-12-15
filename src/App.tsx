@@ -148,7 +148,9 @@ export default function App() {
   const hasIncome = result.grossIncome > 0;
   const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
   const summaryText = () => buildSummaryText(effective, result, plan,
-    isSimple && simple.monthly > 0 ? `(เป็นพนักงานประจำ เงินเดือน ${fmt(simple.monthly)} บาท/เดือน โบนัส ${simple.bonusMonths} เดือน)` : undefined);
+    isSimple && (simple.monthly > 0 || simple.freelanceYearly > 0)
+      ? `(${[simple.monthly > 0 && `เงินเดือน ${fmt(simple.monthly)} บาท/เดือน โบนัส ${simple.bonusMonths} เดือน`, simple.freelanceYearly > 0 && `รายได้ฟรีแลนซ์ประมาณ ${fmt(simple.freelanceYearly)} บาท/ปี`].filter(Boolean).join(' และ ')})`
+      : undefined);
   const copySummary = async () => {
     const text = summaryText();
     try {
@@ -182,7 +184,7 @@ export default function App() {
           สำหรับยื่นแบบ ภ.ง.ด.90/91 ช่วง ม.ค.–มี.ค. 2570 · คำนวณในเบราว์เซอร์ของคุณเท่านั้น ไม่มีการส่งข้อมูลออกไป
         </p>
         <div className="tabs" role="tablist" aria-label="โหมดการกรอก">
-          <button role="tab" aria-selected={isSimple} className={isSimple ? 'on' : ''} onClick={() => setMode('simple')}>แบบง่าย (มนุษย์เงินเดือน)</button>
+          <button role="tab" aria-selected={isSimple} className={isSimple ? 'on' : ''} onClick={() => setMode('simple')}>แบบง่าย (เงินเดือน + ฟรีแลนซ์)</button>
           <button role="tab" aria-selected={!isSimple} className={!isSimple ? 'on' : ''} onClick={() => setMode('detailed')}>แบบละเอียด (หลายแหล่งรายได้)</button>
         </div>
       </header>
@@ -191,7 +193,7 @@ export default function App() {
         <div className="forms">
           {isSimple ? (
           <section className="card">
-            <h2>เงินเดือนของคุณ</h2>
+            <h2>รายได้ของคุณ</h2>
             <div className="field">
               <label htmlFor="s-monthly">เงินเดือนต่อเดือน<small>ก่อนหักภาษีและประกันสังคม</small></label>
               <NumberInput id="s-monthly" value={simple.monthly} onChange={(v) => setSimple({ monthly: v })} />
@@ -206,13 +208,18 @@ export default function App() {
               <input id="s-pvd" type="number" min={0} max={15} step={1} value={simple.pvdPercent || ''} placeholder="0"
                 onChange={(e) => setSimple({ pvdPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} />
             </div>
+            <div className="field">
+              <label htmlFor="s-freelance">รายได้ฟรีแลนซ์ทั้งปี (ประมาณ)<small>งานรับจ้างที่ถูกหัก ณ ที่จ่าย 3% (40(2)) · ไม่มีใส่ 0</small></label>
+              <NumberInput id="s-freelance" value={simple.freelanceYearly} onChange={(v) => setSimple({ freelanceYearly: v })} />
+            </div>
             <label className="check">
               <input type="checkbox" checked={simple.autoSocialSecurity} onChange={(e) => setSimple({ autoSocialSecurity: e.target.checked })} />
               จ่ายประกันสังคม (หักอัตโนมัติ {fmt(socialSecurityFromMonthly(simple.monthly))} บาท/ปี)
             </label>
-            {simple.monthly > 0 && (
+            {(simple.monthly > 0 || simple.freelanceYearly > 0) && (
               <p className="muted small">
-                รายได้ทั้งปีประมาณ <b>{fmt(annualSalary(simple))} บาท</b>
+                รายได้ทั้งปีประมาณ <b>{fmt(annualSalary(simple) + simple.freelanceYearly)} บาท</b>
+                {simple.monthly > 0 && simple.freelanceYearly > 0 && <> (เงินเดือน {fmt(annualSalary(simple))} + ฟรีแลนซ์ {fmt(simple.freelanceYearly)})</>}
                 {simple.pvdPercent > 0 && <> · PVD ทั้งปี {fmt(effective.deductions.pvd)} บาท</>}
               </p>
             )}

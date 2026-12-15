@@ -7,9 +7,10 @@ export interface SimpleInput {
   bonusMonths: number; // โบนัสกี่เดือน
   autoSocialSecurity: boolean; // จ่ายประกันสังคม ม.33
   pvdPercent: number; // หักเข้า PVD กี่ % ของเงินเดือน
+  freelanceYearly: number; // รายได้ฟรีแลนซ์ทั้งปี 40(2)
 }
 
-export const emptySimple = (): SimpleInput => ({ monthly: 0, bonusMonths: 0, autoSocialSecurity: true, pvdPercent: 0 });
+export const emptySimple = (): SimpleInput => ({ monthly: 0, bonusMonths: 0, autoSocialSecurity: true, pvdPercent: 0, freelanceYearly: 0 });
 
 const pos = (n: number) => (Number.isFinite(n) && n > 0 ? n : 0);
 
@@ -27,7 +28,7 @@ export function annualSalary(s: SimpleInput): number {
 export function applySimple(input: TaxInput, s: SimpleInput, rules: Rules = RULES_2569): TaxInput {
   return {
     ...input,
-    income: { ...emptyIncome(), salary: annualSalary(s) },
+    income: { ...emptyIncome(), salary: annualSalary(s), freelance: pos(s.freelanceYearly) },
     deductions: {
       ...input.deductions,
       socialSecurity: s.autoSocialSecurity ? socialSecurityFromMonthly(s.monthly, rules) : 0,
